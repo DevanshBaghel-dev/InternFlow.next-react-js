@@ -24,6 +24,7 @@ export interface ExtendedApplication {
   appliedAt: Date;
   notes?: string | null;
   coverLetter?: string | null;
+  coverNote?: string | null;
   student: User;
   internship: Internship;
 }
@@ -135,15 +136,13 @@ export function AdminWorkspace({
         status,
       });
 
-      if (res.success) {
-        setApplications(
-          applications.map((app) =>
-            app.id === applicationId ? { ...app, status } : app
-          )
-        );
-        setMessage(res.message);
+      if (!res.success) {
+        setError(res.error || "Failed to update application status.");
       } else {
-        setError(res.message || res.error || "Failed to update application status.");
+        setApplications((prev) =>
+          prev.map((app) => (app.id === applicationId ? { ...app, status } : app))
+        );
+        setMessage(res.message || "Status updated successfully.");
       }
     } catch {
       setError("An error occurred while updating application status.");
@@ -235,7 +234,7 @@ export function AdminWorkspace({
           }`}
         >
           <Settings className="h-4 w-4" />
-          Acedmic Credit Rules
+          Academic Credit Rules
         </button>
       </div>
 
@@ -428,7 +427,7 @@ export function AdminWorkspace({
               </button>
             </div>
             <p className="text-[11px] text-zinc-400">
-              Mine standard is 10 logged and supervisor-verified hours per 1 credit.
+              National standard is typically 30–40 logged and supervisor-verified hours per 1 credit.
             </p>
           </div>
         </div>
@@ -515,7 +514,7 @@ export function AdminWorkspace({
                     type="text"
                     value={duration}
                     onChange={(e) => setDuration(e.target.value)}
-                    placeholder="Months"
+                    placeholder="3 Months"
                     className="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent text-sm"
                   />
                 </div>
@@ -548,7 +547,7 @@ export function AdminWorkspace({
                   type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder=" Jalandhar, India"
+                  placeholder="Jalandhar, India"
                   className="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent text-sm"
                 />
               </div>
@@ -569,7 +568,7 @@ export function AdminWorkspace({
                   type="text"
                   value={requirements}
                   onChange={(e) => setRequirements(e.target.value)}
-                  placeholder="React, Next.js, Node.js, SQL, DSA "
+                  placeholder="React, Next.js, Node.js, SQL, DSA"
                   className="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent text-sm"
                 />
               </div>
