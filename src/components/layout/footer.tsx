@@ -72,9 +72,10 @@ export function Footer() {
             </ul>
           </div>
         </div>
+        
 
         <div className="mt-10 flex flex-col items-center justify-between border-t border-slate-800 pt-6 text-xs text-slate-400 sm:flex-row">
-          <p>© 2026 InternFlow Academic Platform By DB. </p>
+          <p>© 2026 InternFlow Academic Platform By Devansh, Harsh, Akshat, Gaurav. </p>
           <p className="mt-2 sm:mt-0">
             B.Tech Full-Stack Demonstration Project
           </p>
