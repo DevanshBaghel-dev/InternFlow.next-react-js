@@ -1,0 +1,228 @@
+// prisma/schema.prisma
+// InternFlow Relational Schema — Prisma 6 + SQLite
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// -------------------------------------------------------------
+// ENUMS FOR ROLES & WORKFLOW STATUSES
+// -------------------------------------------------------------
+
+enum Role {
+  STUDENT
+  SUPERVISOR
+  ADMIN
+}
+
+enum InternshipMode {
+  REMOTE
+  HYBRID
+  ONSITE
+}
+
+enum InternshipStatus {
+  OPEN
+  CLOSED
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum WorkLogStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+// -------------------------------------------------------------
+// 1. AUTH.JS V5 & USER MODEL
+// -------------------------------------------------------------
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          Role      @default(STUDENT)
+
+  // Student Academic Profile Fields
+  rollNumber    String?   // e.g., "21BCSE042"
+  branch        String?   // e.g., "Computer Science & Engineering"
+  semester      Int?      @default(6)
+  institution   String?   @default("Faculty of Engineering & Technology")
+  skills        String?   // Comma-separated skills
+  bio           String?
+  phone         String?
+
+  // Auth.js Relations
+  accounts      Account[]
+  sessions      Session[]
+
+  // InternFlow Feature Relations
+  applications        Application[]
+  workLogs            WorkLog[]
+  evaluationsReceived Evaluation[]  @relation("StudentEvaluations")
+  evaluationsGiven    Evaluation[]  @relation("SupervisorEvaluations")
+  internshipsCreated  Internship[]  @relation("AdminCreatedInternships")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// -------------------------------------------------------------
+// 2. INTERNSHIP OPPORTUNITIES
+// -------------------------------------------------------------
+
+model Internship {
+  id           String           @id @default(cuid())
+  title        String
+  company      String
+  category     String           @default("Software Engineering") // For category filter
+  department   String
+  location     String
+  mode         InternshipMode   @default(HYBRID)
+  description  String
+  requirements String
+  stipend      String           @default("Unpaid")
+  duration     String           @default("12 Weeks")
+  maxCredits   Int              @default(4)
+  status       InternshipStatus @default(OPEN)
+  deadline     DateTime
+
+  createdById  String?
+  createdBy    User?            @relation("AdminCreatedInternships", fields: [createdById], references: [id], onDelete: SetNull)
+
+  applications Application[]
+  workLogs     WorkLog[]
+  evaluations  Evaluation[]
+
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+// -------------------------------------------------------------
+// 3. STUDENT APPLICATIONS
+// -------------------------------------------------------------
+
+model Application {
+  id           String            @id @default(cuid())
+  internshipId String
+  studentId    String
+  status       ApplicationStatus @default(PENDING)
+  coverNote    String?
+  resumeUrl    String?
+  adminNotes   String?
+  appliedAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  internship   Internship        @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+  student      User              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  // Prevents a student from applying to the same internship more than once
+  @@unique([internshipId, studentId])
+}
+
+// -------------------------------------------------------------
+// 4. STUDENT WORK LOGS (HOURS LEDGER)
+// -------------------------------------------------------------
+
+model WorkLog {
+  id                String        @id @default(cuid())
+  studentId         String
+  internshipId      String
+  date              DateTime
+  hours             Float
+  title             String        @default("Work Log Entry")
+  description       String
+  status            WorkLogStatus @default(PENDING)
+  supervisorComment String?
+  verifiedAt        DateTime?
+  verifiedBy        String?
+
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  student           User          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  internship        Internship    @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+}
+
+// -------------------------------------------------------------
+// 5. SUPERVISOR EVALUATIONS
+// -------------------------------------------------------------
+
+model Evaluation {
+  id              String   @id @default(cuid())
+  studentId       String
+  supervisorId    String
+  internshipId    String
+  rating          Int      @default(5) // 1 to 5
+  technicalSkills Int      @default(5) // 1 to 5
+  punctuality     Int      @default(5) // 1 to 5
+  communication   Int      @default(5) // 1 to 5
+  overallFeedback String
+  recommendation  String   @default("HIGHLY_RECOMMENDED")
+  evaluatedAt     DateTime @default(now())
+
+  student         User       @relation("StudentEvaluations", fields: [studentId], references: [id], onDelete: Cascade)
+  supervisor      User       @relation("SupervisorEvaluations", fields: [supervisorId], references: [id], onDelete: Cascade)
+  internship      Internship @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, internshipId])
+}
+
+// -------------------------------------------------------------
+// 6. ADMIN-CONFIGURABLE CREDIT CONVERSION SETTING
+// -------------------------------------------------------------
+
+model CreditSetting {
+  id             String   @id @default("default-rate")
+  hoursPerCredit Int      @default(30) // Default: 30 verified hours = 1 credit
+  updatedAt      DateTime @updatedAt
+}
