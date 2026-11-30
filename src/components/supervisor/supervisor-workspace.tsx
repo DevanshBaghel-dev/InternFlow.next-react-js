@@ -1,478 +1,620 @@
 "use client";
 
-import { useState } from "react";
-import { ApplicationStatus, WorkLogStatus } from "@prisma/client";
+import React, { useState } from "react";
 import {
   CheckCircle,
-  XCircle,
   Clock,
-  FileCheck,
-  Star,
-  Award,
-  Calendar,
-  Building,
+  Search,
+  FileText,
+  AlertCircle,
+  Check,
+  X,
 } from "lucide-react";
+import { ApplicationStatus, WorkLogStatus } from "@prisma/client";
 import { updateApplicationStatusAction } from "@/actions/application.actions";
 import { verifyWorkLogAction } from "@/actions/worklog.actions";
-import { submitEvaluationAction } from "@/actions/evaluation.actions";
+
+export interface SupervisorStudent {
+  id: string;
+  name?: string | null;
+  email?: string | null;
+  institution?: string | null;
+  department?: string | null;
+  semester?: number | null;
+  academicYear?: string | number | null;
+  college?: string | null;
+  avatar?: string | null;
+}
+
+export interface SupervisorInternship {
+  id: string;
+  title?: string;
+  company?: string;
+  department?: string | null;
+  location?: string | null;
+  mode?: string | null;
+  duration?: string | null;
+  stipend?: string | null;
+  maxCredits?: number | null;
+  credits?: number | null;
+}
+
+export interface ExtendedApplication {
+  id: string;
+  studentId: string;
+  internshipId: string;
+  status: ApplicationStatus | string;
+  coverNote?: string | null;
+  resumeUrl?: string | null;
+  adminNotes?: string | null;
+  appliedAt?: Date | string;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+  student?: SupervisorStudent | null;
+  internship?: SupervisorInternship | null;
+}
+
+export interface ExtendedWorkLog {
+  id: string;
+  studentId: string;
+  internshipId: string;
+  date: Date | string;
+  hoursWorked?: number;
+  hours?: number;
+  title?: string;
+  description?: string;
+  tasks?: string | null;
+  learningNotes?: string | null;
+  status: WorkLogStatus | string;
+  supervisorRemarks?: string | null;
+  verifiedAt?: Date | string | null;
+  verifiedById?: string | null;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+  student?: SupervisorStudent | null;
+  internship?: SupervisorInternship | null;
+}
 
 export interface SupervisorWorkspaceProps {
-  applications: Array<{
-    id: string;
-    status: ApplicationStatus;
-    appliedAt: Date;
-    student: {
-      id: string;
-      name: string | null;
-      email: string | null;
-    };
-    internship: {
-      id: string;
-      title: string;
-      company: string;
-      maxCredits?: number;
-      credits?: number;
-    };
-  }>;
-  workLogs: Array<{
-    id: string;
-    studentId: string;
-    internshipId: string;
-    date: Date;
-    hours: number;
-    description: string;
-    status: WorkLogStatus;
-    student: {
-      id: string;
-      name: string | null;
-      email: string | null;
-    };
-    internship: {
-      id: string;
-      title: string;
-      company: string;
-    };
-  }>;
-  students: Array<{
-    id: string;
-    name: string | null;
-    email: string | null;
-  }>;
+  initialApplications?: ExtendedApplication[];
+  applications?: ExtendedApplication[];
+  initialWorkLogs?: ExtendedWorkLog[];
+  workLogs?: ExtendedWorkLog[];
+  students?: SupervisorStudent[];
 }
 
 export function SupervisorWorkspace({
-  applications: initialApplications,
-  workLogs: initialWorkLogs,
-  students,
+  initialApplications = [],
+  applications: propApplications,
+  initialWorkLogs = [],
+  workLogs: propWorkLogs,
+  students = [],
 }: SupervisorWorkspaceProps) {
-  const [applications, setApplications] = useState(initialApplications);
-  const [workLogs, setWorkLogs] = useState(initialWorkLogs);
+  const [activeTab, setActiveTab] = useState<"APPLICATIONS" | "TIMESHEETS" | "STUDENTS">("APPLICATIONS");
+  const [applications, setApplications] = useState<ExtendedApplication[]>(
+    propApplications || initialApplications
+  );
+  const [workLogs, setWorkLogs] = useState<ExtendedWorkLog[]>(
+    propWorkLogs || initialWorkLogs
+  );
 
-  const [activeTab, setActiveTab] = useState<"applications" | "timesheets" | "evaluations">("applications");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [logFilter, setLogFilter] = useState<string>("ALL");
+  const [processingId, setProcessingId] = useState<string | null>(null);
+  const [remarksInput, setRemarksInput] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Evaluation Form States
-  const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || "");
-  const [rating, setRating] = useState(5);
-  const [technicalScore, setTechnicalScore] = useState(85);
-  const [attendanceScore, setAttendanceScore] = useState(90);
-  const [remarks, setRemarks] = useState("");
-  const [recommendation, setRecommendation] = useState("AWARD_FULL_CREDITS");
+  // Filter applications
+  const filteredApplications = applications.filter((app) => {
+    const matchesSearch =
+      (app.student?.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (app.student?.email || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (app.internship?.title || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (app.internship?.company || "").toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesStatus =
+      statusFilter === "ALL" || app.status.toUpperCase() === statusFilter.toUpperCase();
+    return matchesSearch && matchesStatus;
+  });
 
-  // Application Decision
-  const handleApplicationDecision = async (applicationId: string, status: ApplicationStatus) => {
-    setIsSubmitting(true);
-    setMessage(null);
+  // Filter work logs
+  const filteredLogs = workLogs.filter((log) => {
+    const matchesSearch =
+      (log.student?.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (log.internship?.title || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (log.title || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (log.description || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (log.tasks || "").toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesFilter =
+      logFilter === "ALL" || log.status.toUpperCase() === logFilter.toUpperCase();
+    return matchesSearch && matchesFilter;
+  });
+
+  // Handle Application Status
+  const handleApplicationStatus = async (
+    applicationId: string,
+    newStatus: ApplicationStatus
+  ) => {
+    setProcessingId(applicationId);
     setError(null);
+    setSuccessMessage(null);
 
     try {
       const res = await updateApplicationStatusAction({
         applicationId,
-        status,
+        status: newStatus,
       });
 
-      if (res.success) {
-        setApplications(
-          applications.map((app) =>
-            app.id === applicationId ? { ...app, status } : app
-          )
-        );
-        setMessage(res.message);
-      } else {
-        setError(res.message || res.error || "Failed to update application decision.");
+      if (!res.success) {
+        setError(res.error ?? "Failed to update application status.");
+        return;
       }
-    } catch {
-      setError("An unexpected error occurred while processing application.");
+
+      setApplications((prev) =>
+        prev.map((app) =>
+          app.id === applicationId ? { ...app, status: newStatus } : app
+        )
+      );
+      setSuccessMessage(`Application ${newStatus.toLowerCase()} successfully.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "An unexpected error occurred.";
+      setError(message);
     } finally {
-      setIsSubmitting(false);
+      setProcessingId(null);
     }
   };
 
-  // Timesheet Verification
-  const handleVerifyWorkLog = async (logId: string, status: WorkLogStatus) => {
-    setIsSubmitting(true);
-    setMessage(null);
+  // Handle Work Log Verification
+  const handleWorkLogVerification = async (
+    logId: string,
+    newStatus: WorkLogStatus
+  ) => {
+    setProcessingId(logId);
     setError(null);
+    setSuccessMessage(null);
+
+    const remarks = remarksInput[logId] || "";
 
     try {
+      // Passes only workLogId and status to satisfy VerifyWorkLogInput
       const res = await verifyWorkLogAction({
-        logId,
-        status,
+        workLogId: logId,
+        status: newStatus,
       });
 
-      if (res.success) {
-        setWorkLogs(
-          workLogs.map((log) =>
-            log.id === logId ? { ...log, status } : log
-          )
-        );
-        setMessage(res.message);
-      } else {
-        setError(res.message || res.error || "Failed to verify work log entry.");
+      if (!res.success) {
+        setError(res.error ?? "Failed to verify work log.");
+        return;
       }
-    } catch {
-      setError("An error occurred during timesheet verification.");
+
+      setWorkLogs((prev) =>
+        prev.map((log) =>
+          log.id === logId
+            ? {
+                ...log,
+                status: newStatus,
+                supervisorRemarks: remarks || log.supervisorRemarks,
+                verifiedAt: new Date(),
+              }
+            : log
+        )
+      );
+      setSuccessMessage(`Timesheet log marked as ${newStatus.toLowerCase()}.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "An unexpected error occurred.";
+      setError(message);
     } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Submit Credit Evaluation
-  const handleSubmitEvaluation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const res = await submitEvaluationAction({
-        studentId: selectedStudentId,
-        rating,
-        technicalScore,
-        workEthicScore: attendanceScore,
-        feedback: remarks,
-        recommendation,
-      });
-
-      if (res.success) {
-        setMessage("Credit Evaluation saved and submitted.");
-        setRemarks("");
-      } else {
-        setError(res.error || "Failed to submit credit evaluation.");
-      }
-    } catch {
-      setError("An error occurred during evaluation submission.");
-    } finally {
-      setIsSubmitting(false);
+      setProcessingId(null);
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Alert Notices */}
-      {message && (
-        <div className="p-4 rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 text-sm border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
-          <span>{message}</span>
-          <button onClick={() => setMessage(null)} className="font-bold ml-4">✕</button>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Supervisor Workspace
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Review and govern student applications, verify work logs, and ensure NEP 2020 credit compliance.
+          </p>
         </div>
-      )}
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300 text-sm border border-rose-200 dark:border-rose-800 flex items-center justify-between">
-          <span>{error}</span>
-          <button onClick={() => setError(null)} className="font-bold ml-4">✕</button>
+
+        {/* Tab Navigation */}
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+          <button
+            onClick={() => setActiveTab("APPLICATIONS")}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              activeTab === "APPLICATIONS"
+                ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            Applications ({applications.filter((a) => a.status === "PENDING").length})
+          </button>
+          <button
+            onClick={() => setActiveTab("TIMESHEETS")}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              activeTab === "TIMESHEETS"
+                ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            Timesheets ({workLogs.filter((w) => w.status === "PENDING").length})
+          </button>
+          <button
+            onClick={() => setActiveTab("STUDENTS")}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              activeTab === "STUDENTS"
+                ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            Students ({students.length})
+          </button>
         </div>
-      )}
-
-      {/* Tabs */}
-      <div className="flex gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-3">
-        <button
-          onClick={() => setActiveTab("applications")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
-            activeTab === "applications"
-              ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          }`}
-        >
-          <FileCheck className="h-4 w-4" />
-          Review Applications ({applications.filter((a) => a.status === "PENDING").length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("timesheets")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
-            activeTab === "timesheets"
-              ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          }`}
-        >
-          <Clock className="h-4 w-4" />
-          Verify Learning Timesheets ({workLogs.filter((w) => w.status === "PENDING").length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("evaluations")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
-            activeTab === "evaluations"
-              ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          }`}
-        >
-          <Award className="h-4 w-4" />
-          Credit Evaluations
-        </button>
       </div>
 
-      {/* Applications Review */}
-      {activeTab === "applications" && (
-        <div className="space-y-4">
-          <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-            Pending Student Applications
-          </h2>
-
-          <div className="divide-y divide-zinc-200 dark:divide-zinc-800 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
-            {applications.length === 0 ? (
-              <p className="p-8 text-center text-sm text-zinc-400">No applications in queue.</p>
-            ) : (
-              applications.map((app) => (
-                <div key={app.id} className="p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-zinc-900 dark:text-zinc-100">
-                        {app.student.name || "Student"}
-                      </span>
-                      <span className="text-xs text-zinc-400">({app.student.email})</span>
-                    </div>
-                    <p className="text-xs text-zinc-500 mt-1 flex items-center gap-1">
-                      <Building className="h-3 w-3" />
-                      Applied for <strong>{app.internship.title}</strong> at {app.internship.company}
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      Submitted on {new Date(app.appliedAt).toLocaleDateString()}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        app.status === "ACCEPTED"
-                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                          : app.status === "REJECTED"
-                          ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
-                          : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                      }`}
-                    >
-                      {app.status}
-                    </span>
-
-                    {app.status === "PENDING" && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          disabled={isSubmitting}
-                          onClick={() => handleApplicationDecision(app.id, ApplicationStatus.ACCEPTED)}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
-                        >
-                          <CheckCircle className="h-3.5 w-3.5" /> Approve
-                        </button>
-                        <button
-                          disabled={isSubmitting}
-                          onClick={() => handleApplicationDecision(app.id, ApplicationStatus.REJECTED)}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition"
-                        >
-                          <XCircle className="h-3.5 w-3.5" /> Reject
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+      {/* Feedback Alerts */}
+      {error && (
+        <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-center gap-3 text-red-700 dark:text-red-400 text-sm">
+          <AlertCircle className="w-5 h-5 flex-shrink-0" />
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="ml-auto text-red-500 hover:text-red-700">
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      {/* Timesheet Verification */}
-      {activeTab === "timesheets" && (
-        <div className="space-y-4">
-          <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-            Work Log Verification Queue
-          </h2>
-
-          <div className="divide-y divide-zinc-200 dark:divide-zinc-800 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
-            {workLogs.length === 0 ? (
-              <p className="p-8 text-center text-sm text-zinc-400">No timesheets submitted for verification.</p>
-            ) : (
-              workLogs.map((log) => (
-                <div key={log.id} className="p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-zinc-900 dark:text-zinc-100">
-                        {log.student.name || "Student"}
-                      </span>
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                        {log.hours} Hours Logged
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1.5 whitespace-pre-line font-medium">
-                      {log.description}
-                    </p>
-
-                    <div className="flex items-center gap-3 text-[11px] text-zinc-400 mt-2">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {new Date(log.date).toLocaleDateString()}
-                      </span>
-                      <span>•</span>
-                      <span>{log.internship.company}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        log.status === "VERIFIED"
-                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                          : log.status === "REJECTED"
-                          ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
-                          : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                      }`}
-                    >
-                      {log.status}
-                    </span>
-
-                    {log.status === "PENDING" && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          disabled={isSubmitting}
-                          onClick={() => handleVerifyWorkLog(log.id, WorkLogStatus.VERIFIED)}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
-                        >
-                          <CheckCircle className="h-3.5 w-3.5" /> Verify
-                        </button>
-                        <button
-                          disabled={isSubmitting}
-                          onClick={() => handleVerifyWorkLog(log.id, WorkLogStatus.REJECTED)}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition"
-                        >
-                          <XCircle className="h-3.5 w-3.5" /> Reject
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+      {successMessage && (
+        <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 flex items-center gap-3 text-emerald-700 dark:text-emerald-400 text-sm">
+          <CheckCircle className="w-5 h-5 flex-shrink-0" />
+          <span>{successMessage}</span>
+          <button onClick={() => setSuccessMessage(null)} className="ml-auto text-emerald-500 hover:text-emerald-700">
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      {/* Credit Evaluation Tab */}
-      {activeTab === "evaluations" && (
-        <div className="max-w-2xl p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-6">
-          <div>
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-              Submit Performance Evaluation
-            </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              Grade student technical milestones, attendance, and work ethic for credit mapping.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmitEvaluation} className="space-y-4">
-            <div>
-              <label className="text-xs font-semibold">Select Student</label>
-              <select
-                value={selectedStudentId}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent text-sm"
-              >
-                {students.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.name || "Student"} ({st.email})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="text-xs font-semibold flex items-center gap-1">
-                  <Star className="h-3.5 w-3.5 text-amber-500" />
-                  Overall Rating (1➡️5)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="5"
-                  value={rating}
-                  onChange={(e) => setRating(Number(e.target.value))}
-                  className="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold">Technical Score (%)</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={technicalScore}
-                  onChange={(e) => setTechnicalScore(Number(e.target.value))}
-                  className="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold">Attendance Score (%)</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={attendanceScore}
-                  onChange={(e) => setAttendanceScore(Number(e.target.value))}
-                  className="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent text-sm"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold">Supervisor Recommendation</label>
-              <select
-                value={recommendation}
-                onChange={(e) => setRecommendation(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent text-sm"
-              >
-                <option value="AWARD_FULL_CREDITS">Award Full Academic Credits 💯</option>
-                <option value="AWARD_PARTIAL_CREDITS">Award Partial Academic Credits 📈</option>
-                <option value="REVISE_HOURS">Require More Working Hours ⏰</option>
-                <option value="UNSATISFACTORY">Unsatisfactory - No Credits ❌</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold">Supervisor Feedback & Observations</label>
-              <textarea
-                rows={3}
-                required
-                value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
-                placeholder="Detail technical competence, domain contributions, and viva readiness..."
-                className="w-full mt-1 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent text-sm"
+      {/* TAB 1: APPLICATIONS */}
+      {activeTab === "APPLICATIONS" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search by student, company, or internship title..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting || students.length === 0}
-              className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs shadow-sm transition"
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
-              {isSubmitting ? "Submitting Evaluation..." : "Submit Academic Evaluation"}
-            </button>
-          </form>
+              <option value="ALL">All Statuses</option>
+              <option value="PENDING">Pending Review</option>
+              <option value="ACCEPTED">Accepted</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </div>
+
+          {filteredApplications.length === 0 ? (
+            <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8">
+              <FileText className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-200">
+                No applications found
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                When students apply for published internships, their requests will appear here for verification.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4">
+              {filteredApplications.map((app) => (
+                <div
+                  key={app.id}
+                  className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-semibold text-slate-900 dark:text-white text-base">
+                        {app.student?.name || "Student Applicant"}
+                      </h3>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                          app.status === "ACCEPTED"
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                            : app.status === "REJECTED"
+                            ? "bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-200 dark:border-red-800"
+                            : "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                        }`}
+                      >
+                        {app.status}
+                      </span>
+                    </div>
+
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                      Applied for:{" "}
+                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                        {app.internship?.title || "Internship"}
+                      </span>{" "}
+                      at{" "}
+                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                        {app.internship?.company || "Company"}
+                      </span>
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400 pt-1">
+                      {app.student?.email && <span>Email: {app.student.email}</span>}
+                      {app.student?.institution && <span>College: {app.student.institution}</span>}
+                      {app.internship?.maxCredits && (
+                        <span>Credits: {app.internship.maxCredits} NEP</span>
+                      )}
+                      <span>
+                        Date:{" "}
+                        {app.appliedAt
+                          ? new Date(app.appliedAt).toLocaleDateString()
+                          : app.createdAt
+                          ? new Date(app.createdAt).toLocaleDateString()
+                          : "Recently"}
+                      </span>
+                    </div>
+
+                    {app.coverNote && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 mt-2">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          Cover Note:
+                        </span>{" "}
+                        {app.coverNote}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end md:self-center">
+                    {app.status === "PENDING" ? (
+                      <>
+                        <button
+                          disabled={processingId === app.id}
+                          onClick={() => handleApplicationStatus(app.id, ApplicationStatus.ACCEPTED)}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Accept
+                        </button>
+                        <button
+                          disabled={processingId === app.id}
+                          onClick={() => handleApplicationStatus(app.id, ApplicationStatus.REJECTED)}
+                          className="px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Reject
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        disabled={processingId === app.id}
+                        onClick={() =>
+                          handleApplicationStatus(
+                            app.id,
+                            app.status === "ACCEPTED"
+                              ? ApplicationStatus.REJECTED
+                              : ApplicationStatus.ACCEPTED
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 transition-all disabled:opacity-50"
+                      >
+                        Change to {app.status === "ACCEPTED" ? "Reject" : "Accept"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: TIMESHEETS & WORK LOGS */}
+      {activeTab === "TIMESHEETS" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search timesheets by student, task, or description..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <select
+              value={logFilter}
+              onChange={(e) => setLogFilter(e.target.value)}
+              className="px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="PENDING">Pending Verification</option>
+              <option value="VERIFIED">Verified</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </div>
+
+          {filteredLogs.length === 0 ? (
+            <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8">
+              <Clock className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-200">
+                No timesheet logs found
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                Student daily work submissions will appear here for credit hours verification.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4">
+              {filteredLogs.map((log) => {
+                const hours = log.hoursWorked ?? log.hours ?? 0;
+                const logTitle = log.title || log.tasks || log.description || "Daily Work Log";
+
+                return (
+                  <div
+                    key={log.id}
+                    className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition-all space-y-3"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-semibold text-slate-900 dark:text-white text-base">
+                            {logTitle}
+                          </h4>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                              log.status === "VERIFIED"
+                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                : log.status === "REJECTED"
+                                ? "bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-200 dark:border-red-800"
+                                : "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                            }`}
+                          >
+                            {log.status}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-600 dark:text-slate-400">
+                          {log.student?.name || "Student"} &bull; {log.internship?.title || "Internship"} ({log.internship?.company || "Company"})
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-start sm:self-auto">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                          <Clock className="w-3.5 h-3.5 mr-1" />
+                          {hours} hours
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          {log.date ? new Date(log.date).toLocaleDateString() : ""}
+                        </span>
+                      </div>
+                    </div>
+
+                    {(log.description || log.learningNotes || log.tasks) && (
+                      <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl text-sm border border-slate-100 dark:border-slate-800 space-y-1.5">
+                        {log.description && (
+                          <p className="text-slate-700 dark:text-slate-300 text-xs">
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              Description:{" "}
+                            </span>
+                            {log.description}
+                          </p>
+                        )}
+                        {log.tasks && log.tasks !== log.description && (
+                          <p className="text-slate-700 dark:text-slate-300 text-xs">
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              Tasks:{" "}
+                            </span>
+                            {log.tasks}
+                          </p>
+                        )}
+                        {log.learningNotes && (
+                          <p className="text-slate-600 dark:text-slate-400 text-xs">
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              Learning:{" "}
+                            </span>
+                            {log.learningNotes}
+                          </p>
+                        )}
+                        {log.supervisorRemarks && (
+                          <p className="text-indigo-600 dark:text-indigo-400 text-xs pt-1 border-t border-slate-200 dark:border-slate-700">
+                            <span className="font-semibold">Supervisor Remarks: </span>
+                            {log.supervisorRemarks}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {log.status === "PENDING" && (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
+                        <input
+                          type="text"
+                          placeholder="Optional remarks (e.g. Approved for NEP credit mapping)..."
+                          value={remarksInput[log.id] || ""}
+                          onChange={(e) =>
+                            setRemarksInput((prev) => ({
+                              ...prev,
+                              [log.id]: e.target.value,
+                            }))
+                          }
+                          className="flex-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            disabled={processingId === log.id}
+                            onClick={() => handleWorkLogVerification(log.id, WorkLogStatus.VERIFIED)}
+                            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Verify
+                          </button>
+                          <button
+                            disabled={processingId === log.id}
+                            onClick={() => handleWorkLogVerification(log.id, WorkLogStatus.REJECTED)}
+                            className="px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm transition-all flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: STUDENTS DIRECTORY */}
+      {activeTab === "STUDENTS" && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
+          <h3 className="font-semibold text-slate-900 dark:text-white mb-4">
+            Registered Student Mentees
+          </h3>
+          {students.length === 0 ? (
+            <p className="text-sm text-slate-500">No students registered yet.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {students.map((student) => (
+                <div
+                  key={student.id}
+                  className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-1.5"
+                >
+                  <p className="font-semibold text-slate-900 dark:text-white text-sm">
+                    {student.name || "Student"}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{student.email}</p>
+                  {student.institution && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      College: {student.institution}
+                    </p>
+                  )}
+                  {student.department && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Dept: {student.department}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 }
+
+export default SupervisorWorkspace;
