@@ -1,20 +1,18 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
-/**
- * Merges Tailwind CSS classes safely without style conflicts.
- */
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
 /**
- * Formats a Date object or date string into a readable academic format.
- * Example: "14 Mar 2025"
+ * Formats a Date or ISO date string into a readable format (e.g., "15 Apr 2025")
  */
-export function formatDate(date: Date | string | null | undefined): string {
+export function formatDate(date: Date | string | number | null | undefined): string {
   if (!date) return "N/A";
-  const parsedDate = typeof date === "string" ? new Date(date) : date;
+  const parsedDate = new Date(date);
+  if (isNaN(parsedDate.getTime())) return "N/A";
+
   return new Intl.DateTimeFormat("en-IN", {
     day: "numeric",
     month: "short",
@@ -23,13 +21,10 @@ export function formatDate(date: Date | string | null | undefined): string {
 }
 
 /**
- * Calculates academic credits from verified hours and the conversion rate.
- * Rounds to 2 decimal places (e.g., 45 hours / 30 rate = 1.5 credits).
+ * NEP 2020 Credit Calculation:
+ * 1 Academic Credit = 30 verified hours of experiential internship work
  */
-export function calculateCredits(
-  verifiedHours: number,
-  hoursPerCredit: number = 30
-): number {
-  if (hoursPerCredit <= 0 || verifiedHours <= 0) return 0;
-  return Number((verifiedHours / hoursPerCredit).toFixed(2));
+export function calculateCredits(hours: number, hoursPerCredit: number = 30): number {
+  if (!hours || hours <= 0) return 0;
+  return Number((hours / hoursPerCredit).toFixed(1));
 }
