@@ -33,7 +33,7 @@ const governanceNavItems = [
     title: "Supervisor Review",
     href: "/supervisor",
     icon: ClipboardCheck,
-    roles: ["SUPERVISOR", "ADMIN"],
+    roles: ["SUPERVISOR"],
   },
   {
     title: "Admin Console",

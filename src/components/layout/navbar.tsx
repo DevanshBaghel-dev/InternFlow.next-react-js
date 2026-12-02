@@ -12,13 +12,8 @@ export function Navbar() {
       {/* Subtle Top Academic Institutional Bar */}
       <div className="bg-[#0F172A] px-4 py-1.5 text-xs text-slate-300">
         <div className="mx-auto flex max-w-7xl items-center justify-between">
-          <span className="flex items-center gap-1.5 font-medium">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-            NEP-Aligned Academic Credit & Internship Management System
-          </span>
-          <span className="hidden sm:inline text-slate-400">
-            Default Conversion: 30 Verified Hours = 1 Academic Credit
-          </span>
+        
+          
         </div>
       </div>
 

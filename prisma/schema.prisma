@@ -1,8 +1,9 @@
 // prisma/schema.prisma
-// InternFlow Relational Schema — Prisma 6 + SQLite
+// InternFlow Relational Schema — Prisma + Neon PostgreSQL
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -13,7 +14,6 @@ datasource db {
 // -------------------------------------------------------------
 // ENUMS FOR ROLES & WORKFLOW STATUSES
 // -------------------------------------------------------------
-
 enum Role {
   STUDENT
   SUPERVISOR
@@ -46,7 +46,6 @@ enum WorkLogStatus {
 // -------------------------------------------------------------
 // 1. AUTH.JS V5 & USER MODEL
 // -------------------------------------------------------------
-
 model User {
   id            String    @id @default(cuid())
   name          String?
@@ -86,12 +85,12 @@ model Account {
   type              String
   provider          String
   providerAccountId String
-  refresh_token     String?
-  access_token      String?
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
   expires_at        Int?
   token_type        String?
   scope             String?
-  id_token          String?
+  id_token          String? @db.Text
   session_state     String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -104,8 +103,7 @@ model Session {
   sessionToken String   @unique
   userId       String
   expires      DateTime
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model VerificationToken {
@@ -119,23 +117,21 @@ model VerificationToken {
 // -------------------------------------------------------------
 // 2. INTERNSHIP OPPORTUNITIES
 // -------------------------------------------------------------
-
 model Internship {
   id           String           @id @default(cuid())
   title        String
   company      String
-  category     String           @default("Software Engineering") // For category filter
+  category     String           @default("Software Engineering")
   department   String
   location     String
   mode         InternshipMode   @default(HYBRID)
-  description  String
-  requirements String
+  description  String           @db.Text
+  requirements String           @db.Text
   stipend      String           @default("Unpaid")
   duration     String           @default("12 Weeks")
   maxCredits   Int              @default(4)
   status       InternshipStatus @default(OPEN)
   deadline     DateTime
-
   createdById  String?
   createdBy    User?            @relation("AdminCreatedInternships", fields: [createdById], references: [id], onDelete: SetNull)
 
@@ -150,29 +146,26 @@ model Internship {
 // -------------------------------------------------------------
 // 3. STUDENT APPLICATIONS
 // -------------------------------------------------------------
-
 model Application {
   id           String            @id @default(cuid())
   internshipId String
   studentId    String
   status       ApplicationStatus @default(PENDING)
-  coverNote    String?
+  coverNote    String?           @db.Text
   resumeUrl    String?
-  adminNotes   String?
+  adminNotes   String?           @db.Text
   appliedAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 
   internship   Internship        @relation(fields: [internshipId], references: [id], onDelete: Cascade)
   student      User              @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
-  // Prevents a student from applying to the same internship more than once
   @@unique([internshipId, studentId])
 }
 
 // -------------------------------------------------------------
 // 4. STUDENT WORK LOGS (HOURS LEDGER)
 // -------------------------------------------------------------
-
 model WorkLog {
   id                String        @id @default(cuid())
   studentId         String
@@ -180,9 +173,9 @@ model WorkLog {
   date              DateTime
   hours             Float
   title             String        @default("Work Log Entry")
-  description       String
+  description       String        @db.Text
   status            WorkLogStatus @default(PENDING)
-  supervisorComment String?
+  supervisorComment String?       @db.Text
   verifiedAt        DateTime?
   verifiedBy        String?
 
@@ -196,19 +189,18 @@ model WorkLog {
 // -------------------------------------------------------------
 // 5. SUPERVISOR EVALUATIONS
 // -------------------------------------------------------------
-
 model Evaluation {
-  id              String   @id @default(cuid())
+  id              String     @id @default(cuid())
   studentId       String
   supervisorId    String
   internshipId    String
-  rating          Int      @default(5) // 1 to 5
-  technicalSkills Int      @default(5) // 1 to 5
-  punctuality     Int      @default(5) // 1 to 5
-  communication   Int      @default(5) // 1 to 5
-  overallFeedback String
-  recommendation  String   @default("HIGHLY_RECOMMENDED")
-  evaluatedAt     DateTime @default(now())
+  rating          Int        @default(5)
+  technicalSkills Int        @default(5)
+  punctuality     Int        @default(5)
+  communication   Int        @default(5)
+  overallFeedback String     @db.Text
+  recommendation  String     @default("HIGHLY_RECOMMENDED")
+  evaluatedAt     DateTime   @default(now())
 
   student         User       @relation("StudentEvaluations", fields: [studentId], references: [id], onDelete: Cascade)
   supervisor      User       @relation("SupervisorEvaluations", fields: [supervisorId], references: [id], onDelete: Cascade)
@@ -220,9 +212,8 @@ model Evaluation {
 // -------------------------------------------------------------
 // 6. ADMIN-CONFIGURABLE CREDIT CONVERSION SETTING
 // -------------------------------------------------------------
-
 model CreditSetting {
   id             String   @id @default("default-rate")
-  hoursPerCredit Int      @default(30) // Default: 30 verified hours = 1 credit
+  hoursPerCredit Int      @default(30)
   updatedAt      DateTime @updatedAt
 }

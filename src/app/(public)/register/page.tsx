@@ -90,7 +90,7 @@ export default function RegisterPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@gmail.com"
+              placeholder="akshat@gmail.com"
               required
               className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#3B7A57] focus:outline-none focus:ring-2 focus:ring-[#3B7A57]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             />
